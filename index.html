@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebRTC Albums Share - Modern UI</title>
+    
+    <script src="https://unpkg.com/peerjs@1.5.1/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+    <style>
+        body { font-family: 'Prompt', sans-serif; background-color: #f0f4f8; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); }
+        .transition-all-300 { transition: all 0.3s ease; }
+        
+        /* Custom Scrollbar for photos */
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: #f1f1f1; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="text-slate-700 pb-20">
+
+    <nav class="bg-indigo-600 text-white shadow-lg sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-cloud-arrow-up text-2xl"></i>
+                <h1 class="text-lg font-semibold tracking-wide">P2P Share & Albums</h1>
+            </div>
+            <div id="connectionStatusBadge" class="bg-indigo-800 px-3 py-1 rounded-full text-xs font-medium flex items-center gap-2 opacity-80">
+                <div class="w-2 h-2 rounded-full bg-red-400" id="statusDot"></div>
+                <span id="statusText">รอการเชื่อมต่อ</span>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-4xl mx-auto px-4 mt-6 space-y-6">
+
+        <div class="glass-panel rounded-2xl shadow-sm border border-slate-200 p-6">
+            <h2 class="text-xl font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                <i class="fa-solid fa-link text-indigo-500"></i> การเชื่อมต่อ
+            </h2>
+            
+            <div class="grid md:grid-cols-2 gap-6">
+                <div class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <label class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1 block">ID ของฉัน</label>
+                    <div class="flex items-center gap-2">
+                        <span id="myId" class="text-indigo-600 font-mono font-bold text-lg truncate flex-1">กำลังสร้าง...</span>
+                        <button onclick="copyId()" class="bg-white hover:bg-indigo-50 text-indigo-600 border border-indigo-200 p-2 rounded-lg transition-all-300 shadow-sm" title="Copy ID">
+                            <i class="fa-regular fa-copy"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <label class="text-xs font-bold text-slate-400 uppercase tracking-wider">เชื่อมต่อกับเพื่อน</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="remoteId" placeholder="วาง ID เพื่อนที่นี่..." 
+                            class="flex-1 bg-white border border-slate-300 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2.5 outline-none transition-all-300">
+                        <button onclick="connectToPeer()" 
+                            class="text-white bg-indigo-600 hover:bg-indigo-700 focus:ring-4 focus:ring-indigo-300 font-medium rounded-lg text-sm px-5 py-2.5 transition-all-300 shadow-md">
+                            เชื่อมต่อ
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="controlPanel" class="hidden grid md:grid-cols-3 gap-6">
+            
+            <div class="md:col-span-2 glass-panel rounded-2xl shadow-sm border border-slate-200 p-6">
+                <h2 class="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
+                    <i class="fa-solid fa-folder-plus text-emerald-500"></i> จัดการอัลบั้ม
+                </h2>
+                
+                <div class="flex flex-col sm:flex-row gap-3 mb-4">
+                    <input type="text" id="newAlbumName" placeholder="ชื่ออัลบั้มใหม่ (เช่น ทริปภูเขา)" 
+                        class="flex-1 bg-slate-50 border border-slate-300 text-slate-900 text-sm rounded-lg focus:ring-emerald-500 focus:border-emerald-500 block p-2.5 outline-none">
+                    <button onclick="createAlbum()" class="text-white bg-emerald-500 hover:bg-emerald-600 font-medium rounded-lg text-sm px-4 py-2.5 transition-all-300 shadow-sm whitespace-nowrap">
+                        <i class="fa-solid fa-plus"></i> สร้าง
+                    </button>
+                </div>
+
+                <div class="bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center gap-3">
+                    <div class="bg-white p-2 rounded-full shadow-sm text-slate-500">
+                        <i class="fa-solid fa-inbox"></i>
+                    </div>
+                    <div class="flex-1">
+                        <label class="text-xs text-slate-500 block mb-1">รูปที่รับ/ส่ง จะถูกเก็บไว้ที่:</label>
+                        <select id="activeAlbumSelect" class="bg-transparent font-medium text-slate-700 w-full outline-none cursor-pointer">
+                            <option value="default">อัลบั้มทั่วไป (Default)</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="md:col-span-1 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl shadow-lg p-6 text-white flex flex-col justify-center items-center text-center relative overflow-hidden group">
+                <div class="absolute w-32 h-32 bg-white opacity-10 rounded-full -top-10 -right-10 group-hover:scale-110 transition-transform duration-500"></div>
+                
+                <input type="file" id="fileInput" accept="image/*" multiple class="hidden" onchange="handleFileSelect(this)">
+                
+                <button onclick="document.getElementById('fileInput').click()" class="z-10 w-16 h-16 bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center mb-3 hover:bg-white/30 transition-all-300 ring-2 ring-white/50">
+                    <i class="fa-solid fa-cloud-arrow-up text-2xl"></i>
+                </button>
+                <h3 class="z-10 font-bold text-lg">ส่งรูปภาพ</h3>
+                <p class="z-10 text-indigo-100 text-xs mt-1">คลิกเพื่อเลือกไฟล์<br>เลือกได้หลายรูป</p>
+                
+                <button id="realSendBtn" onclick="sendFiles()" class="hidden mt-3 z-10 bg-white text-indigo-600 px-4 py-1.5 rounded-full text-sm font-bold shadow-lg hover:scale-105 transition-transform">
+                    ยืนยันส่งไฟล์
+                </button>
+            </div>
+        </div>
+
+        <div id="albumsArea" class="space-y-6">
+            </div>
+
+    </div>
+
+    <script>
+        // --- SweetAlert Mixin ---
+        const Toast = Swal.mixin({
+            toast: true,
+            position: 'top-end',
+            showConfirmButton: false,
+            timer: 3000,
+            timerProgressBar: true,
+            didOpen: (toast) => {
+                toast.addEventListener('mouseenter', Swal.stopTimer)
+                toast.addEventListener('mouseleave', Swal.resumeTimer)
+            }
+        });
+
+        let peer = null;
+        let conn = null;
+        let albumData = { 'default': [] };
+
+        // --- 1. PeerJS Setup ---
+        function initPeer() {
+            peer = new Peer(null, { debug: 2 });
+            peer.on('open', (id) => { 
+                document.getElementById('myId').innerText = id; 
+                document.getElementById('myId').classList.remove('text-indigo-600');
+                document.getElementById('myId').classList.add('text-green-600');
+            });
+            
+            peer.on('connection', (connection) => {
+                setupConnection(connection);
+            });
+        }
+
+        function connectToPeer() {
+            const remoteId = document.getElementById('remoteId').value.trim();
+            if(!remoteId) return Toast.fire({ icon: 'warning', title: 'กรุณาใส่ ID ของเพื่อน' });
+            
+            const connection = peer.connect(remoteId);
+            setupConnection(connection);
+        }
+
+        function setupConnection(connection) {
+            conn = connection;
+            conn.on('open', () => {
+                updateConnectionStatus(true);
+                Toast.fire({ icon: 'success', title: 'เชื่อมต่อสำเร็จ!' });
+                document.getElementById('controlPanel').classList.remove('hidden');
+                document.getElementById('controlPanel').classList.add('grid');
+            });
+            conn.on('data', (data) => {
+                receiveImage(data);
+            });
+            conn.on('close', () => updateConnectionStatus(false));
+            conn.on('error', () => updateConnectionStatus(false));
+        }
+
+        function updateConnectionStatus(isConnected) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+            if(isConnected) {
+                dot.classList.remove('bg-red-400');
+                dot.classList.add('bg-green-400', 'animate-pulse');
+                text.innerText = "เชื่อมต่อแล้ว";
+            } else {
+                dot.classList.add('bg-red-400');
+                dot.classList.remove('bg-green-400', 'animate-pulse');
+                text.innerText = "หลุดการเชื่อมต่อ";
+            }
+        }
+
+        // --- 2. Album Logic ---
+        createVisualAlbum('default', 'อัลบั้มทั่วไป (Default)');
+
+        function createAlbum() {
+            const name = document.getElementById('newAlbumName').value.trim();
+            if (!name) return Toast.fire({ icon: 'warning', title: 'กรุณาตั้งชื่ออัลบั้ม' });
+            
+            const id = 'album_' + new Date().getTime();
+            albumData[id] = [];
+
+            const select = document.getElementById('activeAlbumSelect');
+            const option = document.createElement('option');
+            option.value = id;
+            option.text = name;
+            select.appendChild(option);
+            select.value = id;
+
+            createVisualAlbum(id, name);
+            document.getElementById('newAlbumName').value = '';
+            Toast.fire({ icon: 'success', title: 'สร้างอัลบั้มเรียบร้อย' });
+        }
+
+        function createVisualAlbum(id, name) {
+            const container = document.createElement('div');
+            container.className = 'bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden transition-all-300 hover:shadow-md';
+            container.id = `ui_${id}`;
+            
+            container.innerHTML = `
+                <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-lg bg-indigo-100 text-indigo-600 flex items-center justify-center">
+                            <i class="fa-regular fa-images text-lg"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-bold text-slate-800 text-lg leading-tight">${name}</h3>
+                            <span class="text-xs text-slate-500 font-medium" id="count_${id}">0 รูปภาพ</span>
+                        </div>
+                    </div>
+                    <button onclick="downloadAlbum('${id}', '${name}')" class="text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 px-3 py-2 rounded-lg transition-colors text-sm font-medium flex items-center gap-2">
+                        <i class="fa-solid fa-download"></i> <span class="hidden sm:inline">ดาวน์โหลด ZIP</span>
+                    </button>
+                </div>
+                <div class="p-6 bg-slate-50 min-h-[120px]">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" id="grid_${id}">
+                        <div id="empty_${id}" class="col-span-full flex flex-col items-center justify-center text-slate-400 py-8">
+                            <i class="fa-solid fa-camera text-3xl mb-2 opacity-50"></i>
+                            <span class="text-sm">ยังไม่มีรูปภาพ</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            const area = document.getElementById('albumsArea');
+            area.insertBefore(container, area.firstChild);
+        }
+
+        // --- 3. Sending & Receiving ---
+
+        function handleFileSelect(input) {
+            if(input.files.length > 0) {
+                document.getElementById('realSendBtn').classList.remove('hidden');
+                document.getElementById('realSendBtn').innerText = `ส่ง ${input.files.length} รูป`;
+            }
+        }
+
+        function sendFiles() {
+            const fileInput = document.getElementById('fileInput');
+            const files = fileInput.files;
+            if (files.length === 0) return;
+
+            // Show loading
+            Swal.fire({
+                title: 'กำลังส่งไฟล์...',
+                html: 'กรุณารอสักครู่',
+                timerProgressBar: true,
+                didOpen: () => { Swal.showLoading() }
+            });
+            
+            let processed = 0;
+
+            Array.from(files).forEach(file => {
+                const blob = new Blob([file], { type: file.type });
+                conn.send({
+                    file: blob,
+                    filename: file.name,
+                    type: file.type
+                });
+                
+                const currentAlbumId = document.getElementById('activeAlbumSelect').value;
+                addImageToAlbum(currentAlbumId, blob, file.name);
+                processed++;
+            });
+            
+            if(processed === files.length) {
+                Swal.close();
+                Toast.fire({ icon: 'success', title: 'ส่งเสร็จสิ้น!' });
+                // Reset Input
+                fileInput.value = '';
+                document.getElementById('realSendBtn').classList.add('hidden');
+            }
+        }
+
+        function receiveImage(data) {
+            const blob = new Blob([data.file], { type: data.type });
+            const targetAlbumId = document.getElementById('activeAlbumSelect').value;
+            addImageToAlbum(targetAlbumId, blob, data.filename);
+            
+            // Notify nicely
+            Toast.fire({ icon: 'info', title: `ได้รับรูป: ${data.filename}` });
+        }
+
+        function addImageToAlbum(albumId, blob, filename) {
+            if(!albumData[albumId]) albumData[albumId] = [];
+            albumData[albumId].push({ name: filename, blob: blob });
+
+            const url = URL.createObjectURL(blob);
+            
+            // Remove empty state if exists
+            const emptyState = document.getElementById(`empty_${albumId}`);
+            if(emptyState) emptyState.remove();
+
+            const item = document.createElement('div');
+            item.className = 'group relative aspect-square rounded-xl overflow-hidden shadow-sm border border-slate-200 bg-white';
+            item.innerHTML = `
+                <img src="${url}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110">
+                <div class="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+                    <a href="${url}" download="${filename}" class="text-white bg-white/20 backdrop-blur-md p-2 rounded-full hover:bg-white/40 transition-all">
+                        <i class="fa-solid fa-download"></i>
+                    </a>
+                </div>
+            `;
+
+            const grid = document.getElementById(`grid_${albumId}`);
+            if(grid) {
+                grid.appendChild(item);
+                document.getElementById(`count_${albumId}`).innerText = `${albumData[albumId].length} รูปภาพ`;
+            }
+        }
+
+        // --- 4. Utilities ---
+        function downloadAlbum(albumId, albumName) {
+            const images = albumData[albumId];
+            if (!images || images.length === 0) return Toast.fire({ icon: 'warning', title: 'อัลบั้มนี้ยังไม่มีรูปครับ' });
+
+            const zip = new JSZip();
+            const folder = zip.folder(albumName);
+
+            images.forEach(imgObj => {
+                folder.file(imgObj.name, imgObj.blob);
+            });
+
+            zip.generateAsync({type:"blob"}).then(function(content) {
+                saveAs(content, `${albumName}.zip`);
+                Toast.fire({ icon: 'success', title: 'ดาวน์โหลดสำเร็จ' });
+            });
+        }
+
+        function copyId() {
+            navigator.clipboard.writeText(document.getElementById('myId').innerText);
+            Toast.fire({ icon: 'success', title: 'คัดลอก ID แล้ว' });
+        }
+
+        initPeer();
+    </script>
+</body>
+</html>
